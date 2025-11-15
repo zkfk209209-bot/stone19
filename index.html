@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>돌다리 건너기 게임</title>
+<style>
+:root{
+  --pond-light:#9fe6f0;
+  --pond-deep:#64c7db;
+  --land-top:#78c966;
+  --stone:#e6dfcc;
+  --stone-dark:#c8bfa6;
+  --accent:#ffb84d;
+  --text:#133;
+}
+*{box-sizing:border-box;font-family: "Noto Sans KR", system-ui, -apple-system, "Segoe UI", Roboto, Arial;}
+body{
+  margin:0; padding:18px;
+  background: linear-gradient(180deg,#bfeef4 0%, #8fdbe7 60%);
+  display:flex; align-items:center; justify-content:center; min-height:100vh;
+}
+
+/* container */
+.container{
+  width:1100px; max-width:100%;
+  background: rgba(255,255,255,0.35);
+  border-radius:14px; box-shadow:0 12px 36px rgba(0,0,0,0.14);
+  overflow:hidden; display:grid; grid-template-columns:300px 1fr;
+}
+
+/* header */
+.header{
+  grid-column:1/-1;
+  background: linear-gradient(90deg,#fff0d9,#fff2e6);
+  padding:14px 6px; text-align:center; font-weight:900; font-size:28px;
+  color: #123;
+}
+
+/* left panel */
+.left{
+  padding:14px; background: linear-gradient(180deg, rgba(255,255,255,0.6), rgba(255,255,255,0.12));
+  display:flex; flex-direction:column; gap:12px;
+}
+.top-row{ display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.timer{
+  font-weight:900; font-size:18px; background:#fff; padding:8px 12px; border-radius:10px;
+  box-shadow: inset 0 -4px 10px rgba(0,0,0,0.05);
+}
+.restart{ background:var(--accent); border:none; padding:8px 12px; border-radius:10px; font-weight:800; cursor:pointer; box-shadow:0 8px 18px rgba(0,0,0,0.12); }
+
+/* current word display (left top requirement) */
+.current-word{
+  background: linear-gradient(180deg,#fff,#fff8);
+  padding:12px; border-radius:10px; text-align:center; font-size:20px; font-weight:900;
+  box-shadow:0 8px 14px rgba(0,0,0,0.06);
+}
+.hint{ font-size:13px; color:#214; opacity:0.9; }
+
+/* play area */
+.play{
+  position:relative; padding:18px; overflow:hidden; min-height:600px;
+  background: radial-gradient(circle at 50% 40%, rgba(255,255,255,0.12), transparent 20%);
+}
+
+/* left & right land */
+.land{
+  position:absolute; top:0; bottom:0; width:140px; display:flex; flex-direction:column; align-items:center; padding-top:12px;
+  background: linear-gradient(180deg,var(--land-top), #66a84f);
+  box-shadow: inset 0 8px 30px rgba(0,0,0,0.06);
+}
+.land.left{ left:0; border-top-right-radius:16px; border-bottom-right-radius:16px; }
+.land.right{ right:0; border-top-left-radius:16px; border-bottom-left-radius:16px; }
+.shore{ width:86%; height:44px; border-radius:10px; background:linear-gradient(180deg,#fff8d8,#fff); display:flex; align-items:center; justify-content:center; font-weight:900; margin-bottom:8px; }
+
+/* pond area between lands */
+.pond{
+  position:absolute; left:140px; right:140px; top:0; bottom:0;
+  background: linear-gradient(180deg,var(--pond-light), var(--pond-deep));
+  display:flex; align-items:center; justify-content:center; padding:30px;
+}
+
+/* stone grid: 2 rows x 6 cols */
+.stone-grid{
+  width:100%; max-width:820px; display:grid; grid-template-columns:repeat(6,1fr); grid-template-rows: 1fr 1fr; gap:26px 18px; height:320px;
+  align-items:end; position:relative;
+}
+.stone{
+  background:var(--stone); min-height:84px; display:flex; align-items:center; justify-content:center; padding:8px;
+  box-shadow:0 10px 18px rgba(0,0,0,0.12); cursor:pointer; transition:transform .24s, box-shadow .15s; position:relative;
+  user-select:none;
+}
+.stone:active{ transform:translateY(4px) scale(.99); }
+
+/* give irregular shapes to stones */
+.stone.shape1{ border-radius:50% 45% 60% 40% / 45% 55% 40% 50%; }
+.stone.shape2{ border-radius:60% 40% 45% 50% / 45% 50% 40% 55%; }
+.stone.shape3{ border-radius:48% 52% 48% 52% / 50% 45% 55% 40%; }
+.stone.shape4{ border-radius:55% 45% 60% 35% / 45% 50% 35% 55%; }
+.stone.shape5{ border-radius:50% 60% 40% 60% / 55% 40% 60% 35%; }
+.stone.shape6{ border-radius:40% 55% 60% 45% / 60% 45% 50% 45%; }
+.stone.row2{ transform:translateY(8px) scale(.96); background: linear-gradient(180deg,var(--stone-dark), var(--stone)); color:#111; }
+
+/* text on stones */
+.s-text{ text-align:center; font-weight:800; padding:6px 8px; font-size:15px; line-height:1.1; }
+
+/* stone broken animation */
+.stone.broken{ animation:breakStone .9s forwards; }
+@keyframes breakStone{
+  0%{ transform:scale(1) }
+  50%{ transform:rotate(-12deg) scale(.85) translateY(8px); opacity:0.95; }
+  100%{ transform:rotate(60deg) translateY(220px) scale(.28); opacity:0; visibility:hidden; }
+}
+
+/* boy (detailed) */
+.boy{
+  position:absolute; width:90px; height:150px; left:100px; bottom:70px; z-index:30; transition:left .6s cubic-bezier(.2,.9,.2,1), bottom .45s;
+  pointer-events:none; transform-origin:center bottom;
+}
+.boy .shadow{ position:absolute; left:50%; bottom:8px; transform:translateX(-50%); width:62px; height:14px; background:rgba(0,0,0,0.16); border-radius:50%; filter:blur(6px); }
+.boy .head{
+  position:absolute; left:50%; transform:translateX(-50%); bottom:98px; width:56px; height:56px; border-radius:50%;
+  background:linear-gradient(180deg,#ffd9b3,#f6c79a); box-shadow:0 6px 12px rgba(0,0,0,0.06);
+}
+.boy .hair{ position:absolute; left:6px; top:6px; width:44px; height:28px; border-radius:40% 40% 20% 20%; background:linear-gradient(180deg,#623d2b,#3d1f13); }
+.boy .face{ position:absolute; left:50%; transform:translateX(-50%); top:18px; width:36px; display:flex; justify-content:space-between; align-items:center; }
+.eye{ width:6px; height:6px; background:#231817; border-radius:50%; }
+.smile{ width:18px; height:10px; border-bottom:3px solid rgba(20,20,20,0.6); border-radius:0 0 50% 50%; transform:translateY(6px); }
+.boy .torso{ position:absolute; left:50%; transform:translateX(-50%); bottom:40px; width:48px; height:62px; background:linear-gradient(180deg,#6fb6ff,#3b78f6); border-radius:10px; box-shadow:inset 0 -6px 10px rgba(0,0,0,0.06); }
+.boy .arm{ position:absolute; width:12px; height:48px; background:linear-gradient(180deg,#ffd9b3,#f6c79a); border-radius:8px; top:58px; }
+.boy .arm.left{ left:22px; transform:rotate(-20deg); transform-origin:top center; }
+.boy .arm.right{ right:22px; transform:rotate(20deg); transform-origin:top center; }
+.boy .leg{ position:absolute; width:12px; height:48px; background:linear-gradient(180deg,#334cff,#1f49d6); border-radius:8px; bottom:0; }
+.boy .leg.left{ left:22px; transform:rotate(8deg); }
+.boy .leg.right{ right:22px; transform:rotate(-8deg); }
+
+/* falling animation */
+.boy.fall{ animation:falling .9s forwards; }
+@keyframes falling{
+  0%{ transform:translateY(0) rotate(0deg) }
+  60%{ transform:translateY(90px) rotate(10deg) }
+  100%{ transform:translateY(240px) rotate(120deg) opacity:0; }
+}
+
+/* floating message */
+.msg{
+  position:absolute; top:18px; left:50%; transform:translateX(-50%); background:#fff; padding:10px 18px; border-radius:12px; font-weight:900; display:none; z-index:90;
+  box-shadow:0 10px 28px rgba(0,0,0,0.12);
+}
+.msg.show{ display:block; animation:pop .6s ease; }
+@keyframes pop{ from{transform:translateX(-50%) scale(.8); opacity:0} to{transform:translateX(-50%) scale(1); opacity:1} }
+
+/* overlay panel */
+.overlay{ position:absolute; inset:0; z-index:120; display:flex; align-items:center; justify-content:center; pointer-events:none; }
+.panel{ background:rgba(255,255,255,0.98); padding:18px 20px; border-radius:12px; display:none; text-align:center; box-shadow:0 18px 40px rgba(0,0,0,0.12); }
+.panel.show{ display:block; pointer-events:auto; }
+
+/* responsive tweaks */
+@media (max-width:900px){
+  .container{ grid-template-columns:220px 1fr; }
+  .land{ width:110px; }
+  .boy{ width:76px; height:130px; }
+}
+</style>
+</head>
+<body>
+  <div class="container" role="application" aria-label="돌다리 건너기 게임">
+    <div class="header">돌다리 건너기 게임</div>
+
+    <aside class="left" aria-hidden="false">
+      <div class="top-row">
+        <div class="timer" id="timer">Time: 60s</div>
+        <button class="restart" id="restartBtn" title="다시 시작 (R)">다시 시작</button>
+      </div>
+
+      <div class="current-word" id="currentWord" aria-live="polite">
+        단어: <span id="wordText">—</span>
+      </div>
+
+      <div class="hint">돌 위의 뜻을 보고 정답을 찾아 클릭하세요. 정답이면 아이가 앞으로 이동합니다. 틀리면 돌이 깨지고 아이가 연못에 빠져요.</div>
+    </aside>
+
+    <main class="play" id="play">
+      <!-- left land -->
+      <div class="land left" aria-hidden="false">
+        <div class="shore">출발지</div>
+        <div style="font-weight:800; margin-top:6px; color:#083">왼쪽 육지</div>
+      </div>
+
+      <!-- right land -->
+      <div class="land right" aria-hidden="false">
+        <div class="shore">도착지</div>
+        <div style="font-weight:800; margin-top:6px; color:#083">오른쪽 육지</div>
+      </div>
+
+      <!-- pond -->
+      <div class="pond">
+        <div class="stone-grid" id="stoneGrid" role="grid" aria-label="돌다리">
+          <!-- JS will populate 12 stones (2 rows x 6 cols) -->
+        </div>
+      </div>
+
+      <!-- boy character -->
+      <div class="boy" id="boy" role="img" aria-label="아이 캐릭터">
+        <div class="shadow"></div>
+        <div class="head"><div class="hair"></div><div class="face"><div class="eye"></div><div class="smile"></div><div class="eye"></div></div></div>
+        <div class="torso"></div>
+        <div class="arm left"></div><div class="arm right"></div>
+        <div class="leg left"></div><div class="leg right"></div>
+      </div>
+
+      <!-- message -->
+      <div class="msg" id="msg"></div>
+
+      <!-- overlay -->
+      <div class="overlay" id="overlay">
+        <div class="panel" id="panel">
+          <div id="panelTitle" style="font-size:20px;font-weight:900;margin-bottom:8px;"></div>
+          <div id="panelSub" style="margin-bottom:12px;"></div>
+          <button class="restart" id="panelRestart">처음으로</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+<script>
+/* 게임 로직:
+ - 6문제(영단어) 선택(랜덤)
+ - 제한시간 60초
+ - 돌다리: 6열 x 2행 (위 행에만 답 보기)
+ - 왼쪽 육지에서 시작, 오른쪽 육지로 끝
+ - 정답 클릭 -> 아이가 돌 위로 이동, "Correct!"
+ - 오답 클릭 -> 아이가 돌로 이동 후 돌깨짐, 아이가 빠짐, "Lose"
+ - 마지막 문제 정답 시 아이가 오른쪽 육지에 도착 -> 성공 화면
+ - 다시 시작 버튼은 새로운 단어로 재설정 및 아이를 왼쪽으로 리셋
+*/
+
+// 단어 풀
+const WORD_POOL = [
+  {w:"apple", m:"사과"},
+  {w:"book", m:"책"},
+  {w:"cat", m:"고양이"},
+  {w:"dog", m:"강아지"},
+  {w:"sun", m:"태양"},
+  {w:"water", m:"물"},
+  {w:"school", m:"학교"},
+  {w:"flower", m:"꽃"},
+  {w:"car", m:"자동차"},
+  {w:"tree", m:"나무"},
+  {w:"milk", m:"우유"},
+  {w:"shoe", m:"신발"},
+  {w:"chair", m:"의자"},
+  {w:"table", m:"테이블"},
+  {w:"bird", m:"새"},
+  {w:"fish", m:"물고기"},
+  {w:"happy", m:"행복한"},
+  {w:"run", m:"달리다"},
+  {w:"eat", m:"먹다"},
+  {w:"cold", m:"추운"},
+  {w:"hot", m:"뜨거운"},
+  {w:"friend", m:"친구"},
+  {w:"family", m:"가족"},
+  {w:"smile", m:"미소"},
+  {w:"sleep", m:"잠자다"}
+];
+
+const TOTAL = 6;
+let questions = [];
+let current = 0;
+let timeLeft = 60;
+let timerId = null;
+let gameOver = false;
+
+const stoneGrid = document.getElementById('stoneGrid');
+const currentWordText = document.getElementById('wordText');
+const timerElem = document.getElementById('timer');
+const msgElem = document.getElementById('msg');
+const boy = document.getElementById('boy');
+const panel = document.getElementById('panel');
+const panelTitle = document.getElementById('panelTitle');
+const panelSub = document.getElementById('panelSub');
+
+function shuffle(arr){
+  for(let i=arr.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]]=[arr[j],arr[i]];
+  }
+  return arr;
+}
+function sample(arr,n){ return shuffle(arr.slice()).slice(0,n); }
+
+function buildGrid(){
+  stoneGrid.innerHTML = '';
+  for(let r=0;r<2;r++){
+    for(let c=0;c<6;c++){
+      const div = document.createElement('div');
+      const shape = 'shape' + (((c)%6)+1);
+      div.className = 'stone ' + shape + (r===1? ' row2':'');
+      div.dataset.row = r;
+      div.dataset.col = c;
+      div.dataset.idx = r*6 + c;
+      const txt = document.createElement('div');
+      txt.className = 's-text';
+      txt.textContent = (r===0 ? '' : ''); // 위 행은 JS가 채움, 아래 행은 비워 둠
+      div.appendChild(txt);
+      stoneGrid.appendChild(div);
+    }
+  }
+}
+
+function resetBoyToLeft(){
+  const playRect = document.querySelector('.play').getBoundingClientRect();
+  const leftLand = document.querySelector('.land.left').getBoundingClientRect();
+  const leftPos = leftLand.left - playRect.left + (leftLand.width/2) - (boy.offsetWidth/2);
+  boy.style.left = leftPos + 'px';
+  boy.style.bottom = '60px';
+  boy.classList.remove('fall');
+  boy.style.opacity = 1;
+}
+
+function populateQuestion(){
+  const q = questions[current];
+  currentWordText.textContent = q.w;
+  // create options: correct meaning + 5 decoys
+  const decoys = sample(WORD_POOL.filter(x => x.w !== q.w), 5).map(x=>x.m);
+  const options = decoys.concat([q.m]);
+  shuffle(options);
+  // fill first row stones with options
+  const stonesRow1 = Array.from(stoneGrid.querySelectorAll('.stone')).filter(s => s.dataset.row==='0');
+  stonesRow1.forEach((s,i)=>{
+    s.querySelector('.s-text').textContent = options[i] || '';
+    s.dataset.answer = options[i] || '';
+    s.dataset.correct = (options[i]===q.m) ? '1' : '0';
+    s.classList.remove('broken');
+    s.style.visibility = 'visible';
+    s.style.opacity = 1;
+    s.onclick = onStoneClick;
+  });
+  // second row: decorative (no click)
+  const stonesRow2 = Array.from(stoneGrid.querySelectorAll('.stone')).filter(s=>s.dataset.row==='1');
+  stonesRow2.forEach(s => { s.onclick = null; });
+}
+
+function onStoneClick(e){
+  if(gameOver) return;
+  const s = e.currentTarget;
+  if(s.classList.contains('broken')) return;
+  // only allow answering from top row
+  if(s.dataset.row !== '0') return;
+
+  // move boy to stone
+  moveBoyToElement(s, ()=>{
+    // after move, check
+    if(s.dataset.correct === '1'){
+      showMsg('Correct!', true);
+      // advance or finish
+      if(current === TOTAL -1){
+        // last correct -> move boy to right land after short delay
+        setTimeout(()=>{
+          moveBoyToRightLand();
+          showMsg('모든 문제 완료! 🎉', true);
+          endGame(true, '성공!', '오른쪽 육지에 도착했습니다. 축하해요!');
+        },600);
+      } else {
+        current++;
+        populateQuestion();
+      }
+    } else {
+      // wrong: break stone and fall
+      showMsg('Lose', false);
+      s.classList.add('broken');
+      setTimeout(()=> {
+        boy.classList.add('fall');
+        // after fall animation, end game
+        setTimeout(()=> endGame(false, '실패', '돌이 깨져 연못에 빠졌습니다. 다시 시도해보세요.'), 900);
+      },300);
+    }
+  });
+}
+
+function moveBoyToElement(el, cb){
+  const playRect = document.querySelector('.play').getBoundingClientRect();
+  const rect = el.getBoundingClientRect();
+  const leftPos = rect.left - playRect.left + (rect.width/2) - (boy.offsetWidth/2);
+  boy.style.left = leftPos + 'px';
+  // raise or lower depending on row for visual fit
+  const bottom = (el.dataset.row==='0') ? 40 : 34;
+  boy.style.bottom = bottom + 'px';
+  // small bounce
+  boy.style.transform = 'translateY(-6px)';
+  setTimeout(()=> boy.style.transform = '', 260);
+  setTimeout(()=> { if(cb) cb(); }, 600);
+}
+
+function moveBoyToRightLand(){
+  const playRect = document.querySelector('.play').getBoundingClientRect();
+  const rightLand = document.querySelector('.land.right').getBoundingClientRect();
+  const leftPos = rightLand.left - playRect.left + (rightLand.width/2) - (boy.offsetWidth/2);
+  boy.style.left = leftPos + 'px';
+  boy.style.bottom = '60px';
+}
+
+function showMsg(text, ok=true, time=1200){
+  msgElem.textContent = text;
+  msgElem.style.background = ok ? 'linear-gradient(90deg,#e6fff1,#e0ffe9)' : 'linear-gradient(90deg,#fff1f1,#ffecec)';
+  msgElem.style.color = ok ? '#16763a' : '#8b1a1a';
+  msgElem.classList.add('show');
+  setTimeout(()=> msgElem.classList.remove('show'), time);
+}
+
+function endGame(success, title, sub){
+  gameOver = true;
+  clearInterval(timerId);
+  panelTitle.textContent = title;
+  panelSub.textContent = sub;
+  panel.classList.add('show');
+  document.getElementById('overlay').style.pointerEvents = 'auto';
+  // keep boy state (fallen or standing)
+}
+
+function startTimer(){
+  clearInterval(timerId);
+  timeLeft = 60;
+  timerElem.textContent = `Time: ${timeLeft}s`;
+  timerId = setInterval(()=>{
+    if(gameOver) return;
+    timeLeft--;
+    timerElem.textContent = `Time: ${timeLeft}s`;
+    if(timeLeft <= 0){
+      clearInterval(timerId);
+      endGame(false, '시간 종료', '시간이 지나 실패했습니다. 다시 해보세요.');
+    }
+  },1000);
+}
+
+function setup(){
+  // pick questions
+  questions = sample(WORD_POOL, TOTAL);
+  current = 0;
+  gameOver = false;
+  buildGrid();
+  resetBoyToLeft();
+  populateQuestion();
+  panel.classList.remove('show');
+  document.getElementById('overlay').style.pointerEvents = 'none';
+  startTimer();
+}
+
+document.getElementById('restartBtn').addEventListener('click', ()=> setup());
+document.getElementById('panelRestart').addEventListener('click', ()=> setup());
+document.addEventListener('keydown', (e)=> { if(e.key.toLowerCase()==='r') setup(); });
+
+// 초기 실행
+setup();
+
+</script>
+</body>
+</html>
